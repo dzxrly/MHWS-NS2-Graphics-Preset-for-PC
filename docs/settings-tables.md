@@ -532,6 +532,8 @@
 | `[3] HIGH` | `0` | `2048` | `true` | `[4] StreamingTextureResolution_512` | `[4] StreamingTextureResolution_512` | `[4] MPMROOVTextureResolution_512` | `[4] MinimumStreamingTextureResoltuion_512` | `[2] MaximumStreamingTextureResolution_2048` | `0.0` | `[2] MaximumStreamingTextureResolution_2048` |
 | `[4] HIGHEST` | `0` | `3072` | `true` | `[4] StreamingTextureResolution_512` | `[4] StreamingTextureResolution_512` | `[4] MPMROOVTextureResolution_512` | `[4] MinimumStreamingTextureResoltuion_512` | `[1] MaximumStreamingTextureResolution_4096` | `0.0` | `[1] MaximumStreamingTextureResolution_4096` |
 
+上表保留原始值。`v1.0.2` 沿用 `[2] STANDARD` 的 `_StreamingTextureLoadLevelBias = 1`，`v1.1.0` 只将该行的这一字段改为 `0`，预算及其他字段保留。
+
 ### 纹理预算最大值
 
 `_StreamingTextureLimitList`
@@ -564,7 +566,7 @@
 | `4` | `0` | `2` | `210` | `0` |
 | `4` | `1` | `2` | `0` | `180` |
 
-两个 NSW2 Default 写入 `_MeshQuality = 2`、`_MeshStreamingSize = 512` 与两个最小 LOD 字段 `0 / 0`。根表的 `_MeshQuality = 2` 行另含 `2 / 2` 的 LOD 限制。二者属于不同字段和结构，需追踪加载与覆盖顺序才可得出运行时最终 LOD。
+两个 NSW2 Default 写入 `_MeshQuality = 2`、`_MeshStreamingSize = 512` 和两个最低 LOD 请求值 `0/0`。Steam `1.43.0.0` 的 NSW2 分支固定查询上表键 `4`。PC 取 `_StreamingMeshMinimumLOD` 作键，两包均写入 `0`。预设本身的 `_MeshQuality` 不参与这次选表。具体调用路径及阈值示例见[新版复核](nsw2-graphics.md#steam-14300-复核)。上表保留原始值，`v1.0.2` 未修改。`v1.1.0` 保留下标 `0` 的首条回退原样，将键 `0` 在首条以后最先命中的两行改取键 `4` 载荷（`0/2` 和 `1/2`，阈值 `210` 和 `180`，第二条降档阈值为 `0` 停止），其余行与键保留。
 
 ### 通常状态与事件播放时的资源保护
 
@@ -592,6 +594,8 @@
 | `[2] NEAR` | `2` | `2` | `[6.0, 25.0, 25.0, 100.0]` | `[1.0, 1.0, 2.0, 4.0]` |
 | `[3] NEAREST` | `2` | `2` | `[6.0, 20.0, 30.0, 40.0]` | `[1.0, 1.0, 2.0, 4.0]` |
 | `[4] NEAREST_H` | `1` | `1` | `[20.0, 20.0, 50.0, 100.0]` | `[1.0, 1.0, 2.0, 4.0]` |
+
+上表保留原始值，`v1.0.2` 未修改。`v1.1.0` 在保留菜单与图形预设原有的 `3` 或 `4` 之余，将 `[2] NEAR` 行的载荷同步为当前模式的 `[3] NEAREST` 或 `[4] NEAREST_H`。
 
 两个 NSW2 Default 的 GI 品质为 `[2] LOW`，照明模式为 `[2] DynamicProbe`。下表区分根表 `_GIQualitySettings` 的 `_Type = 2` 行与两份预设自带的同名字段。根表的探针配置不能直接替换预设值。
 
@@ -704,6 +708,8 @@
 | `_CullingSettings` | `_Value` `[3] LOW` / `_SmallObjectCulling` `8.0` / `_MPMRSmallObjectCullingResolution` `[720] MPMRSmallObjectCullingResolution_720p` |
 
 上表记录原版 PC 的最低档菜单。天空/云 `[3] LOW` 使用五分之一分辨率进行主光线步进，两份 NSW2 Default 使用八分之一。草地密度 `[3] LOWEST` 对应 `NEAREST`，两份 NSW2 Default 均为 `FAR`。网格菜单的整数 `_Value` 同时写入 `_StreamingMeshMinimumLOD` 和 `_StreamingMeshletMinimumLOD`。两个 NSW2 Default 的最低 LOD 均为 `0 / 0`，独立的 `_MeshQuality=2` 来自原生预设。地面、沙雪水和剔除独立表分别提供每个预设自己的行。
+
+关于草木碰撞，原始两份 NSW2 Default 的 `_GrassPushCollision` 均为 `true`，`v1.0.2` 将 `OptionGraphicsData._PlantCollision` 载荷全写为 `0` 且五档菜单默认 `ON`。`v1.1.0` 将 12 行 PC 预设的 `_GrassPushCollision` 设为 `false`，五档菜单默认设为 `OFF`，并在 `OptionGraphicsData._PlantCollision` 保留原生 `ON` 对应 `0`、`OFF` 对应 `1` 两个载荷，避免反查首项出错。
 
 本地 2026-10-27 的 `MonsterHunterWilds_dump.exe` 和 `il2cpp_dump.json` 给出了菜单应用路径。`app.cGUISystemModuleOption.applyGraphicsPresetSetting` 位于 `0x145D1E230`。该函数取对象 `+0x48` 的 `_OptionGraphicsPresetData`，再读取资源对象 `+0x20` 的 `_Settings`，按画质枚举取行。它遍历该行的选项数组，对 `setOptionValue`（`0x145A1E390`）确认发生变化的条目调用 `applySetting`（`0x145D1D260`）。这条路径解释了为什么总体预设可以重新应用独立的菜单项。
 

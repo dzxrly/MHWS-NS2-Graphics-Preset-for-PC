@@ -64,6 +64,8 @@ def patch_graphics_preset(
         and name not in nested_fields
         and name != stage_lods
     }
+    # NSW2 OptionUtil(355) overrides the profile's grass collision flag.
+    payload["_GrassPushCollision"] = False
     for name in nested_fields:
         ref_ids = [row[name]["ref_instance_id"] for row in rows]
         target_ids = [row[name]["ref_instance_id"] for row in targets]
@@ -105,6 +107,43 @@ def patch_graphics_preset(
         value=profile["_ProbeTraceUpdateDivisionType"],
     )
 
+    _patch_mesh_limits(
+        data=data,
+        refs=root["fields"]["_StreamingMeshLimitList"],
+        pc_key=profile["_StreamingMeshMinimumLOD"],
+    )
+
+    # PC clamps the shadow distance to NEAR when reloading saved settings.
+    shadows = list(
+        iter_ref_fields(
+            data=data,
+            refs=root["fields"]["_ShadowDistanceSettings"],
+        )
+    )
+    (near,) = (row for row in shadows if row["_Type"] == 2)
+    (source_shadow,) = (
+        row for row in shadows if row["_Type"] == profile["_ShadowCastDistanceType"]
+    )
+    for name in (
+        "_CascadeNum",
+        "_DynamicShadowCascadeRange",
+        "_WorldPartition",
+        "_CullingScaler",
+    ):
+        near[name] = deepcopy(x=source_shadow[name])
+
+    (standard,) = (
+        row
+        for row in iter_ref_fields(
+            data=data,
+            refs=root["fields"]["_StreamingTextureSettingList"],
+        )
+        if enum_int(value=row["_Quality"]) == 2
+    )
+    standard["_StreamingTextureLoadLevelBias"] = profile[
+        "_StreamingTextureLoadLevelBias"
+    ]
+
     if stages:
         before = min(
             ref_id(ref=ref)
@@ -120,6 +159,30 @@ def patch_graphics_preset(
                 for instance_id in range(start, start + len(stages))
             ]
     return [usage for usage in usages if usage is not None]
+
+
+def _patch_mesh_limits(data: JsonDict, refs: list[JsonDict], pc_key: int) -> None:
+    # The lookup starts at index 1. Index 0 is the fallback even for key 0.
+    rows = list(
+        iter_ref_fields(
+            data=data,
+            refs=refs[1:],
+        )
+    )
+    source = [row for row in rows if row["_MeshQuality"] == 4]
+    targets = [row for row in rows if row["_MeshQuality"] == pc_key][:2]
+    if len(source) != 2 or len(targets) != 2 or source[1]["_DownVramThresholdMB"] != 0:
+        raise ValueError(
+            f"expected two NSW2 mesh limits ending at zero and two PC matches for key {pc_key}"
+        )
+    for index, target in enumerate(iterable=targets):
+        for name in (
+            "_StreamingMeshMinimumLodLimit",
+            "_StreamingMeshletMinimumLodLimit",
+            "_DownVramThresholdMB",
+            "_UpVramThresholdMB",
+        ):
+            target[name] = source[index][name]
 
 
 def patch_option_presets(
@@ -234,7 +297,6 @@ def patch_option_graphics(
             "_Global": profile["_SpeedTreeWind_Global"],
         },
         "_PlantDensity": {"_Value": profile["_GrassCullingMode"]},
-        "_PlantCollision": {"_Value": int(not profile["_GrassPushCollision"])},
         "_ShadowQuality": {
             "_Value": enums.label(
                 enum_type=render_quality, value=profile["_ShadowQuality"]
@@ -309,6 +371,22 @@ def patch_option_graphics(
         # The PC getters return the first matching item when payloads coincide.
         preset_group = "_TextureFilter" if group == "_TextureFiltering" else group
         menu_options[preset_group] = items[0]["_Option"]
+
+    # Keep both payloads distinct so the getter can resolve OFF and manual ON.
+    collision = fields(
+        data=data,
+        ref=root["_PlantCollision"],
+    )
+    collision_options = {
+        item["_Value"]: item["_Option"]
+        for item in iter_ref_fields(
+            data=data,
+            refs=collision["_Items"],
+        )
+    }
+    if collision_options != {0: "[0] ON", 1: "[1] OFF"}:
+        raise ValueError(f"unexpected plant collision options: {collision_options}")
+    menu_options["_PlantCollision"] = collision_options[1]
 
     terrain = list(
         iter_ref_fields(

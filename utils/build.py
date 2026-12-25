@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,12 +10,19 @@ from pyreuser3 import REUser3Converter
 
 from . import (
     APP_STREAMING,
+    ENEMY_MANAGER,
+    GIMMICK_LIST,
+    GIMMICK_LIST_04_00,
+    GIMMICK_LIST_FIRST,
     GRASS_CULLING,
     GRAPHICS_PLATFORM,
     GRAPHICS_PRESET,
     GRAPHICS_USAGE,
+    HUNTER_ACTION_BANK,
+    OPTION_CPU_PRESET,
     OPTION_GRAPHICS,
     OPTION_PRESET,
+    THERMAL_CONDUCTOR,
     VARIANTS,
 )
 from .build_log import OutputLog
@@ -28,7 +36,31 @@ from .patches import (
     patch_option_graphics,
     patch_option_presets,
 )
+from .repack import JsonDict
+from .shared_patches import (
+    patch_cpu_presets,
+    patch_enemy_culling,
+    patch_gimmick_list,
+    patch_hunter_dof,
+    patch_thermal_conductor,
+)
 from .verify import verify_option_identities, verify_rebuilt
+
+
+def _write_verified(
+    converter: REUser3Converter, target: Path, data: JsonDict
+) -> JsonDict:
+    target.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+    target.write_bytes(data=converter.pack(data=data))
+    rebuilt = converter.parse_pack_file(user3_path=target)
+    verify_rebuilt(
+        expected=data,
+        rebuilt=rebuilt,
+    )
+    return rebuilt
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,6 +89,19 @@ def main(argv: list[str] | None = None) -> int:
     variants = VARIANTS if args.variant == "all" else (args.variant,)
     schema = metadata_dir / "rszMHWS.json"
     il2cpp = metadata_dir / "il2cpp_dump.json"
+    shared_patches = {
+        APP_STREAMING: partial(
+            patch_app_streaming,
+            enums=enums,
+        ),
+        OPTION_CPU_PRESET: patch_cpu_presets,
+        HUNTER_ACTION_BANK: patch_hunter_dof,
+        ENEMY_MANAGER: patch_enemy_culling,
+        THERMAL_CONDUCTOR: patch_thermal_conductor,
+        GIMMICK_LIST: patch_gimmick_list,
+        GIMMICK_LIST_04_00: patch_gimmick_list,
+        GIMMICK_LIST_FIRST: patch_gimmick_list,
+    }
     for path in (
         schema,
         il2cpp,
@@ -64,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         data_dir / OPTION_PRESET,
         data_dir / OPTION_GRAPHICS,
         data_dir / GRASS_CULLING,
-        data_dir / APP_STREAMING,
+        *(data_dir / member for member in shared_patches),
     ):
         if not path.is_file():
             raise FileNotFoundError(path)
@@ -90,22 +135,19 @@ def main(argv: list[str] | None = None) -> int:
             user3_path=data_dir / OPTION_GRAPHICS
         )
         grass = converter.parse_pack_file(user3_path=data_dir / GRASS_CULLING)
-        streaming = converter.parse_pack_file(user3_path=data_dir / APP_STREAMING)
-        changes = patch_app_streaming(data=streaming, enums=enums)
-        log.section(title=APP_STREAMING.name)
-        log.lines(values=changes)
-
         package_dir = stage / "mod"
-        streaming_path = package_dir / APP_STREAMING
-        streaming_path.parent.mkdir(parents=True, exist_ok=True)
-        streaming_path.write_bytes(converter.pack(data=streaming))
-        verify_rebuilt(
-            expected=streaming,
-            rebuilt=converter.parse_pack_file(user3_path=streaming_path),
-        )
-        log.line(
-            text="Verification passed: rebuilt USER/RSZ document matches the edited source."
-        )
+        for member, patch in shared_patches.items():
+            log.section(title=f"Shared: {member.name}")
+            data = converter.parse_pack_file(user3_path=data_dir / member)
+            changes = patch(data=data)
+            if changes is not None:
+                log.lines(values=changes)
+            _write_verified(
+                converter=converter,
+                target=package_dir / member,
+                data=data,
+            )
+            log.line(text=f"Verification passed: {member.name}")
 
         usage = enums.value(enum_type=GRAPHICS_USAGE, member="Default")
         archives = []
@@ -146,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
                 text="Synchronized all five PC menu tiers, including Balanced upscaling, Standard texture, terrain and culling."
             )
             log.line(
+                text="Synchronized the NEAR fallback shadow row, mesh limits and Standard texture offset. Foliage collision defaults to OFF."
+            )
+            log.line(
                 text=f"Synchronized render payloads for {len(menu_options)} OptionGraphicsData groups."
             )
             log.line(
@@ -157,13 +202,17 @@ def main(argv: list[str] | None = None) -> int:
                 (OPTION_GRAPHICS, variant_option_graphics),
                 (GRASS_CULLING, variant_grass),
             ):
-                target = package_dir / member
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(converter.pack(data=data))
-                rebuilt = converter.parse_pack_file(user3_path=target)
-                verify_rebuilt(expected=data, rebuilt=rebuilt)
+                log.line(text=f"Repacking: {member.name}")
+                rebuilt = _write_verified(
+                    converter=converter,
+                    target=package_dir / member,
+                    data=data,
+                )
                 if member == OPTION_GRAPHICS:
-                    verify_option_identities(original=option_graphics, rebuilt=rebuilt)
+                    verify_option_identities(
+                        original=option_graphics,
+                        rebuilt=rebuilt,
+                    )
                     log.line(
                         text="Verified all original OptionGraphicsData _Option identities."
                     )
@@ -182,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
                     OPTION_PRESET,
                     OPTION_GRAPHICS,
                     GRASS_CULLING,
-                    APP_STREAMING,
+                    *shared_patches,
                     modinfo,
                 ),
                 variant=variant,

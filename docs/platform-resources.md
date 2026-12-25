@@ -1,6 +1,117 @@
 # NS2 平台资源与场景设置
 
+## Steam 1.43.0.0 的平台选项
+
+本节依据 PC Steam `1.43.0.0` 的 `MonsterHunterWilds_dump.exe`、同版元数据和原始资源。相对虚拟地址（RVA）以 `0x140000000` 为基址，资源路径相对 `natives/STM/`。画面和性能影响仍需游戏内实测。
+
+`v1.1.0` 在原五份资源的基础上加入 CPU 预设、猎人动作景深、怪物管理器、三份场景物件表和热传导设置。这七份文件由 [shared_patches.py](../utils/shared_patches.py) 处理，与流送管理器一起供两种模式共用。构建时每份共用文件只回封和回读一次。网格流送、阴影距离和纹理偏移见[画质预设复核](nsw2-graphics.md#steam-14300-复核)。
+
+### 平台选项覆盖与剔除等级
+
+`app.OptionUtil.getOptionValue`（`0xDDD60`）对下列选项检查目标机器类型的低四位。NSW2（`11`）直接返回固定值，普通 PC（不含 Steam Deck）经 `0xDDE5E` 读取用户选项。仅复制图形预设会漏掉这些平台差异。
+
+NSW2 的选项 `247`（`CULLING_SETTING`，`0xDDE9B` 至 `0xDDF58`）固定返回 `4`（`LOWEST`），两份 NSW2 `Default` 的图形字段 `_MeshCullingSetting` 却都是 `0`（`HIGHEST`）。`v1.0.2` 与 `v1.1.0` 均在 `GameDesign/Common/Option/OptionGraphicsPresetData.user.3` 中把五档 `_CullingSettings._Value` 设为 `0`。在 PC 菜单手动选择 `4` 可以切换下述逻辑，但 `CULLING.apply`（`0x8422170`）也会将图形枚举改为 `4`。小物体剔除阈值和参考分辨率仍为 `12` 和 `720p`。
+
+同目录的 `OptionData.user.3` 为选项 `247` 提供五个可选项。原版图形预设的五个默认索引为 `0/1/1/2/3`，手动选择仍可到 `4`。`CULLING.getOptionValue`（`0x8422130`）从图形配置读回有效枚举 `0–4`，直接用它作为菜单索引。把第 4 号记录的 `_Quality` 改成 `0` 会让菜单读回 `0`，也会破坏五档身份的唯一性。若保留图形枚举 `0`，应分别评估下游资源的普通字段。
+
+剔除距离控制器 `app.cProcessCullingDistanceController.setup`（`0x4C8978D`）在 NSW2 上将基础倍率 `_BaseAdjustRate` 设为 `2.0`。普通 PC 按选项 `247` 的 `0` 至 `4` 依次选取 `0.4`、`1`、`1.35`、`2` 和 `2`。下文列出的是资源原值，实际触发距离还取决于运行时计算。
+
+### 怪物裁剪表与间隔读取
+
+在怪物管理侧，`System/SystemSetting/EnemyManagerSetting.user.3` 的 `getCullingLevelParam`（`0x50D6670`）会同时判断选项 `247` 是否等于 `4` 以及机器类型是否为 `11`。满足任一条件时，函数读取偏移 `+0x38` 处的 `_ProcessCullingData_Opt`，其余情况读取偏移 `+0x40` 处的 `_ProcessCullingData`。这两个字段分别引用 `GameDesign/Enemy/CommonData/Data/` 目录下的 `EnemyProcessCullingData_Opt.user.3` 和 `EnemyProcessCullingData.user.3`。
+
+两份表按 `16` 个等级与 `15` 个类别逐项配对，共得到 `240` 条记录，其中 `45` 条存在差异，且这些差异条目全部处于启用状态。具体差异分布如下表所示。
+
+| 变更类别 | 条数 | 具体变化 |
+| --- | ---: | --- |
+| `_Dist` 缩短 | 40 | 例如 `BOSS/ENABLE_FRAMESKIP` 从 `50` 缩至 `25`，`ZAKO_FAR/OFF_DRAW_GAMEOBJECT` 从 `250` 缩至 `200` |
+| `_Dist` 延长 | 1 | `EM5219/OFF_DRAW_GAMEOBJECT` 从 `90` 延至 `180` |
+| `_EnableBack` 变更 | 4 | 四个 `ANIMAL_*` 类别的 `OFF_DRAW_GAMEOBJECT` 从 `false` 改为 `true` |
+
+`patch_enemy_culling()` 将普通引用 `_ProcessCullingData` 改指已有的 `_Opt` 资源。两个分支由此读取同一张怪物表，其他调用点仍读原选项。`0x50D6710` 与 `0x50D6720` 两个间隔读取函数均已读取 `+0x48` 的 `_ProcessIntervalData_Opt`，构建不修改间隔表。
+
+### 场景物件生成范围
+
+`app.GimmickPrefabCatalog.addCatalog`（`0x4CA1E90`）把每条记录的 `_InstantiateRange` 和 `_InstantiateRangeLowMode` 传给 `setPrefab`（`0x758F420`）。`app.cGimmickCatalogHolder.getInstantiateRange`（`0x758F630`）只在选项 `247` 为 `4` 时改读低档范围。两列数据都已存在，修改怪物表不会切换此分支。
+
+`GameDesign/Catalog/00_00/Data/GimmickListConfig.user.3` 引用同目录的 `GimmickList.user.3`。按 `_GmID` 对照普通和低档范围，1,021 条中有 970 条缩短、49 条相同、2 条延长。其中 529 条从 `100` 降至 `50`，`GM261_000_00` 与 `GM261_001_00` 从 `10` 增至 `50`。这些是字段差异，常驻和固定生成还受 `_IsResident`、`_IsFixInstantiate` 控制。
+
+`04_00/Data/GimmickList_04_00.user.3` 与主表的 1,021 个编号完全重合，17 个编号的范围组合不同。`First/Data/GimmickList_First.user.3` 的 244 个编号也都在主表内，其中 168 条低档范围更大。
+
+`patch_gimmick_list()` 在每份表内逐条将 `_InstantiateRange` 设为该记录的 `_InstantiateRangeLowMode`，包括范围增大的记录。主表、`04_00` 和 `First` 分别改动 972、972 和 229 条。旧表 `v01`、`01_00`、`01_10` 和 `02_00` 在当前元数据下返回 `unparsed`，未计入统计。
+
+### 村庄 NPC 裁剪与草木碰撞
+
+村庄 NPC 裁剪侧的 `NpcProcessCullingData.getVillageCullingLv`（`0x5A364F0`）按选项 `0` 至 `4` 依次返回级别 `1` 至 `5`。在 PC 通用村庄表中，`VILLAGE_SuperHigh` 的 `OFF_DRAW_GAMEOBJECT._Dist` 为 `150`，`VILLAGE_Lowest` 降为 `45`，而且 `VILLAGE_Lowest` 还同时启用了 `SKIP_UPDATE` 和 `SKIP_UPDATE_LV2`。此前在下方历史节中对比的 `GameDesign/NPC/CommonData/Culling/NpcProcessCullingData_NSW2.user.3` 共有 `7` 级 `105` 条记录，相比通用表的 `8` 级 `120` 条恰好缺少 `VILLAGE_Lowest` 这一级的 `15` 条，因此不能直接用 `_NSW2` 文件覆盖通用表。同时，管理器引用里的 `@` 路径在 NSW2 上的实际解析结果目前仍未验证。`v1.1.0` 未修改 NPC 裁剪资源。
+
+草木碰撞选项 `355`（`PLANT_COLLISION`）在机器类型为 `11` 时固定返回 `1`（`OFF`）。`SpeedTreeManager.start`（`0x570847D`）和 `PorterCharacter.updateSpeedTreePushCollision`（`0x63EB7F8`）都会使用这一返回值。原始两份 NSW2 `Default` 图形预设中的 `_GrassPushCollision` 均为 `true`，`v1.0.2` 因此将两个选项值都设为 `0`，默认选择 `ON`。
+
+PC 设置器（`0x7C12600`）还会改动 `_GrassPushCollision`。`v1.1.0` 将 12 条 PC 预设的该字段设为 `false`，将 `OptionGraphicsPresetData.user.3` 五档菜单的 `_PlantCollision` 默认值设为 `OFF`。`OptionGraphicsData.user.3` 保留 `ON → 0`、`OFF → 1` 的原有映射，方便反查和手动切换。
+
+### CPU 预设表与覆盖项
+
+`GameDesign/Common/Option/OptionCPUPresetData.user.3` 独立于图形预设，由 `setupCPUPresetSetting`（`0x5D2B1C0`）和 `applyCPUPresetSetting`（`0x5D29AB0`）初始化和应用。`0xDDD7C` 跳表对机器类型 `11` 固定返回下列七个值。例如 `AnimationLodManager.update`（`0x8A513DB`）读取动画质量，`AppEffectManager.update`（`0xDDB59`）读取特效数量。
+
+| 选项编号 | 选项名称 | 返回值 | 对应枚举 |
+| ---: | --- | ---: | --- |
+| 358 | `AnimationQuality` | 1 | `LIGHT` |
+| 359 | `EffectDisplayNum` | 2 | `LOW` |
+| 360 | `HunterFacial` | 1 | `LIGHT` |
+| 361 | `WaterWet` | 1 | `OFF` |
+| 362 | `MonsterFrame` | 0 | `ON` |
+| 363 | `HandlerFrame` | 0 | `ON` |
+| 365 | `CreatureDisplayNum` | 1 | `LIGHT` |
+
+PC 原版 CPU 预设的 `LOW` 与 `LOWEST` 两行均匹配这七项。两档还会将 `MonsterQuality` 和 `EquipmentShaking` 设为 `LIGHT`，这两项在上述函数中没有 NSW2 固定值。`patch_cpu_presets()` 只把 `LOWEST` 行的七项值同步到五档 CPU 预设，保留各档原有的 `_MonsterQuality` 和 `_EquipmentShaking`。
+
+### 环境生物配置
+
+`GameDesign/Animal/UserData/AnimalEachPlatformConfig.user.3` 中的生成数量倍率 `_PopAreaCreatingNumRate` 在 `STEAM` 行为 `1.0`，在 `OPT` 行为 `0.2`。`makeActivePlatformId`（`0x9DBA0D0`）在本表把 NSW2 映射到 `OPT`。运行时枚举与文件中的固定枚举编号不同，需按名称对应各行。
+
+`cAnimalPopAreaManager.onAwake`（`0x4939510`）缓存当前平台与 `OPT` 两行，场景加载前在 `0x49399FD` 读取选项 `365`。当 `CreatureDisplayNum` 为 `LIGHT`（`1`）时，`addPointGraph`（`0x493A66D`、`0x493A6E7`）会跳过 `AnimalPopAreaPointData._IsMust` 为假的生成点数据，并选用 `OPT` 行。`v1.1.0` 通过上述 CPU 预设将 `CreatureDisplayNum` 同步为 `LIGHT` 自动触发这两项行为，未新增或修改 `AnimalEachPlatformConfig.user.3`。只改 `STEAM` 倍率会漏掉生成点筛选。
+
+对正的创建数量，`cAnimalPopArea.applyPlatformCreatingNumRate`（`0x93D9BA0`）将数量乘以倍率后截去小数，再取该结果与 `_MinCreateNum` 中较大的值。最低创建数量仍然生效，画面中可见的个体数量未必按五分之一缩减。
+
+### 猎人动作景深
+
+`GameDesign/Player/ActionData/Common/Camera/PostEffect/PostEffectHunterActionBank.user.3` 通过场景标识符（GUID）定位动作，再由 `_Actions` 中的 `_EffectGuid` 引用 `_Effects` 里的 `ace.PostEffect.cDOFCircularParam`。`app.PostEffectDef.PostEffectScene` 在 `0xCD068F0` 初始化三对标识符。`cMasterPlayerControllerEntity.requestPostUpdate`（`0x842ED29–0x842EE33`）按动作取得对应的一对，在机器类型为 `11` 时选用专用标识符。下表以场景 GUID 前 8 位标示各记录。
+
+| 场景 | 场景 GUID（PC → 专用，前 8 位） | `_BokehScale`（PC → 专用） |
+| --- | --- | --- |
+| `Aim` | `a0743b1a` → `47424066` | `5` → `0.35` |
+| `WpOn` | `17c9d50b` → `83a859de` | `10` → `2` |
+| `WpOn_Aim` | `a58243e8` → `da454d1a` | `10` → `0.8` |
+
+每对效果的 19 个字段中仅散景缩放系数 `_BokehScale` 不同。`patch_hunter_dof()` 按这三对场景 GUID 同步普通效果的 `_BokehScale`，保留场景和效果标识符、插值参数及其余场景。实际模糊程度需在开启景深时比较。
+
+### 热传导与风场设置
+
+`System/SystemSetting/ThermalConductorManagerSetting.user.3` 中，`ThermalConductorManager.awakeGA`（`0x50A1087`）和 `getVortexelThermalConductorParam`（`0x50A10F0`）在机器类型 `11` 读取带 `OptMode` 后缀的对应字段。
+
+| 字段 | 普通值 | `OptMode` 值 |
+| --- | --- | --- |
+| `_RecoveryNumOneTime` | `100` | `20` |
+| `_CreateHeatReceiverNumOneTime` | `40` | `10` |
+| `_CreateHeatReceiverTotalNumOneTime` | `320` | `60` |
+| `ThermalConductorParam._SetupVoxelSize` | `10` | `20` |
+| `ThermalConductorParam._SetupResolutionX/Y/Z` | `64 × 16 × 64`（`65,536` 体素） | `15 × 4 × 15`（`900` 体素） |
+
+`patch_thermal_conductor()` 同步这三个整数上限以及普通子对象的体素大小和 XYZ 分辨率。这些参数会改变热传导模拟的采样范围与精度，尚无实测提速数据。
+
+`System/SystemSetting/WindManagerSetting.user.3`（原件 1,376 字节）由 `WindManagerBase.awakeGA`（`0x622FA34`）读取 `_EffectWindUpdateOneFrameNum=64`，机器类型 `11` 在 `0x7CB99C1` 以 `_EffectWindUpdateOneFrameNumLQ=32` 覆写。`doUpdateWindSettingEffect`（`0x622FAED`）使用该值限制每帧更新的特效风场数量。
+
+当前 RSZ 模板中 `via.AnimationCurve3D` 的字段列表为空，导致风场文件从实例 18 起错位。普通和低档上限被误读为 `0` 和 `1447034880`，回封时 `PackError` 指向 `_instances.22.fields.VortexelTurbulenceParam` 缺失引用。原文件偏移 `0x53C` 为 `64`，`0x548` 为 `32`，中间的 `0x540` 是布尔开关 `_EffectWindUpdateGlobalOnlyCPUMode`。此问题不影响现有十二份构建资源，`v1.1.0` 未包含风场文件。后续需先修正曲线布局并验证字段和回封结果，再评估是否纳入。
+
+另一份 `LowVortexelGeometryManagerSetting.user.3` 在 `_WindSimulationQuality` 为 `1` 或 `2` 时选用（`0xA3933FF`）。两包均为 `2`，无需重复调整。
+
+### 易误判的两类资源
+
+- `StageSetting_st*.user.3` 的 `_ProxyLODRangePC` 在 `0xA2FD7B3` 由 PC 与 NSW2 共用，不因 `PC` 后缀而替换。
+- `GameDesign/Event/evc/evc0033/evc0033_DynamicResource.user.3` 含 `20` 个 `_OPTLodOffset=2`，但 `0x3E2E383` 与 `0x43E80FB` 仅在机器类型 `11` 将该字段加到流送层级，单改该字段在 PC 不会生效。
+
 ## Steam 数据来源
+
+本节及后续各节均记录 Steam `1.42.0.3` 的历史提取来源与代码地址，下文保留原有分析口径与结论。Steam `1.43.0.0` 的平台选项核查见文首小节。
 
 `MonsterHunterWilds.exe` 与 `MonsterHunterWilds_dump.exe` 的文件版本均为 `1.42.0.3`。对当前安装的基础包、子包和补丁包按补丁编号从高到低查找，以下表格记录首次提取到这些资源的包。资源路径均相对于 `natives/STM/`。
 
@@ -76,8 +187,8 @@ Better4KHDTexture 将 4 个通用项和 12 个关卡项的 `_RangeStart` 和 `_R
 
 ## 模组范围与证据缺口
 
-两个包分别将 Dock 或 Handheld 配置映射到 `GraphicsPreset` 的 12 条 PC 记录。`OptionGraphicsPresetData` 同步五个 PC 菜单档位的选项，`OptionGraphicsData` 提供各种选项的实际画质参数和沙雪水的 NSW2 关卡距离。`AppStreamingControllerManagerSetting` 提供 NSW2 流送保护参数。`GrassCullingSetting` 对齐通用 `FAR` 和三个关卡 `FAR` 行的 `_GlobalDensity`、`_DensityCullingNear`、`_DensityCullingFar`。原有全局密度已经是 `1`，实际变化集中在近远距离。`FoliageManagerSetting` 和 `MossCullingSetting` 的原始文件可用于对照。游戏通过自身的预设和菜单路径读取这些静态数据。
+`v1.0.2` 包含五份资源，两个包分别将 Dock 或 Handheld 配置映射到 `GraphicsPreset` 的 12 条 PC 记录，`OptionGraphicsPresetData` 同步五个 PC 菜单档位的选项，`OptionGraphicsData` 提供各种选项的实际画质参数和沙雪水的 NSW2 关卡距离，`AppStreamingControllerManagerSetting` 提供 NSW2 流送保护参数，`GrassCullingSetting` 对齐通用 `FAR` 和三个关卡 `FAR` 行的 `_GlobalDensity`、`_DensityCullingNear`、`_DensityCullingFar`。原有全局密度已经是 `1`，实际变化集中在近远距离。`v1.1.0` 在此基础上调整了 `GraphicsPreset` 的网格流送表、`NEAR` 阴影行、标准档纹理偏移和草木碰撞开关，修正了菜单默认关闭草木碰撞并保留 `OptionGraphicsData._PlantCollision` 的原生 `ON` 对应 `0`、`OFF` 对应 `1` 载荷，另加入七份两包共用的 `1.43.0.0` 资源（`OptionCPUPresetData`、`PostEffectHunterActionBank`、`EnemyManagerSetting`、三份 `GimmickList*` 和 `ThermalConductorManagerSetting`）。`FoliageManagerSetting` 和 `MossCullingSetting` 的原始文件仍仅用于对照。游戏通过自身的预设和菜单路径读取这些静态数据。
 
-NPC 处理、生成、布料、毛发、环境光遮蔽、表情细节、对话时序及平台专用网格或材质属于独立的游戏资源或平台分支。现有通用裁剪路径与旧 NSW2 资源的等级集合存在差异，直接覆盖会让当前资源中的 `VILLAGE_Lowest` 条目消失。
+NPC 处理、生成、布料、毛发、环境光遮蔽、表情细节、对话时序及平台专用网格或材质属于独立的游戏资源或平台分支。现有通用裁剪路径与旧 NSW2 资源的等级集合存在差异，直接覆盖会让当前资源中的 `VILLAGE_Lowest` 条目消失。风场 `WindManagerSetting`、NPC 资源、`AnimalEachPlatformConfig` 表本身和显存估算表 `GraphicsSettingUsedVramSize` 均未纳入 `v1.1.0` 修改范围。
 
 要确定 NSW2 真机上的可见效果，需要同一游戏版本的底座和掌机运行记录。资源加载日志需包含 `@GameDesign/NPC/CommonData/Culling/NpcProcessCullingData.user` 的实际解析路径，以及被测试地图和过场使用的 `.scn`、`.pfb`。解析后的场景数据或运行时组件转储需包含前述三个环境光遮蔽类和 `ace.cMotionLodControl` 的实例字段。若要逐项核对真机贴图、网格、材质和着色器，还需要这些场景在 NSW2 上实际引用的资源清单与对应文件，以及同视角的捕获帧。Steam 路径列表和 PC 可执行文件只能核实 STM 侧的数据与代码。
