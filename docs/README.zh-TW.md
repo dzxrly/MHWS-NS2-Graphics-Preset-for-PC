@@ -22,12 +22,12 @@
 
 ## 下載
 
-底座版與掌機版請擇一下載。本次模組更新新增了七份來自 Steam 版《魔物獵人 荒野》`1.43.0.0` 的遊戲資源。原有五份資源取自 `1.42.0.3`，與 `1.43.0.0` 中的對應檔案一致。
+底座版與掌機版請擇一下載。`v1.1.0` 新增了七份來自 Steam 版《魔物獵人 荒野》`1.43.0.0` 的遊戲資源，原有五份資源取自 `1.42.0.3`，與 `1.43.0.0` 中的對應檔案一致。`v1.1.1` 使用新版建置工具與範本重新打包，畫質預設及遊戲資源與 `v1.1.0` 相同。
 
 | 預設 | 下載 |
 | --- | --- |
-| 底座模式（Dock） | [底座版 v1.1.0](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.0/MHWS_NS2_Graphics_Preset_for_PC_Dock_v1.1.0.zip) |
-| 掌機模式（Handheld） | [掌機版 v1.1.0](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.0/MHWS_NS2_Graphics_Preset_for_PC_Handheld_v1.1.0.zip) |
+| 底座模式（Dock） | [底座版 v1.1.1](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.1/MHWS_NS2_Graphics_Preset_for_PC_Dock_v1.1.1.zip) |
+| 掌機模式（Handheld） | [掌機版 v1.1.1](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.1/MHWS_NS2_Graphics_Preset_for_PC_Handheld_v1.1.1.zip) |
 
 [查看所有版本](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases)
 
@@ -50,7 +50,7 @@
 | 動態陰影級聯數 | 2 | 1 |
 | 體積霧網格 | `96 × 54 × 32` | `54 × 30 × 32` |
 
-兩種模式共用新增的調整，包括 CPU 預設、環境生物、魔物與場景物件處理範圍、動作景深與熱傳導等。各檔 CPU 預設仍保留原本的魔物品質與裝備擺動設定。草木碰撞預設關閉，可在畫面設定中手動開啟。
+兩種模式共用 `v1.1.0` 新增的調整，包括 CPU 預設、環境生物、魔物與場景物件處理範圍、動作景深與熱傳導等。各檔 CPU 預設仍保留原本的魔物品質與裝備擺動設定。草木碰撞預設關閉，可在畫面設定中手動開啟。
 
 同一模式下，PC 的五檔畫質預設共用一組模組參數。遊戲保留原本的選單標籤，有多個選項共用參數時，選單可能顯示第一個符合的標籤。掌機版沿用 Switch 2 預設的 `HIGH` 陰影品質。輸出解析度、影格率和可用的超解析度技術由 PC 設定決定。
 
