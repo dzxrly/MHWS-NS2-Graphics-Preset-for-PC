@@ -44,13 +44,19 @@ To process only one file, use `--file`.
 python tools/build_data.py upload --file data/rszMHWS.json
 ```
 
+Before a release, maintainers should upload any changed template archive and its `.sha256` checksum file (using `--file` to sync only the changed file when appropriate). Uploading also refreshes the `build-data` Release title and body.
+
 ## Download
 
-GitHub Actions runs this command before building. Run the same command locally after cloning if either metadata file is missing.
+Local builds use PyREUser3 0.10.3 or later with the unpacked Steam 1.43.0.0 RSZ template (`data/rszMHWS.json`, 107,461,354 bytes) and the matching IL2CPP dump (`data/il2cpp_dump.json`). After a fresh clone, run the command below to download both synced files from `build-data`.
+
+GitHub Actions runs the same command before building. Without `--file`, it replaces both local files.
 
 ```powershell
 python tools/build_data.py download
 ```
+
+To download only a missing file, pass `--file`. For example, if only the dump is missing, run `python tools/build_data.py download --file data/il2cpp_dump.json`.
 
 The tool downloads each `.gz` and its matching `.sha256`, verifies the compressed assets, and unpacks the selected files before restoring them to `data/`.
 

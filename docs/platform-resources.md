@@ -100,7 +100,9 @@ PC 原版 CPU 预设的 `LOW` 与 `LOWEST` 两行均匹配这七项。两档还�
 
 `System/SystemSetting/WindManagerSetting.user.3`（原件 1,376 字节）由 `WindManagerBase.awakeGA`（`0x622FA34`）读取 `_EffectWindUpdateOneFrameNum=64`，机器类型 `11` 在 `0x7CB99C1` 以 `_EffectWindUpdateOneFrameNumLQ=32` 覆写。`doUpdateWindSettingEffect`（`0x622FAED`）使用该值限制每帧更新的特效风场数量。
 
-当前 RSZ 模板中 `via.AnimationCurve3D` 的字段列表为空，导致风场文件从实例 18 起错位。普通和低档上限被误读为 `0` 和 `1447034880`，回封时 `PackError` 指向 `_instances.22.fields.VortexelTurbulenceParam` 缺失引用。原文件偏移 `0x53C` 为 `64`，`0x548` 为 `32`，中间的 `0x540` 是布尔开关 `_EffectWindUpdateGlobalOnlyCPUMode`。此问题不影响现有十二份构建资源，`v1.1.0` 未包含风场文件。后续需先修正曲线布局并验证字段和回封结果，再评估是否纳入。
+旧版 RSZ 模板中 `via.AnimationCurve3D` 的字段列表为空，导致风场文件从实例 18 起错位。普通和低档上限曾被误读为 `0` 和 `1447034880`，回封时 `PackError` 指向 `_instances.22.fields.VortexelTurbulenceParam` 缺失引用。
+
+Steam `1.43.0.0` 的新版模板已补齐 `via.AnimationCurve3D` 的 9 个字段。新版导出的普通和低档上限分别为 `64` 和 `32`，与原文件偏移 `0x53C` 和 `0x548` 处的值一致。中间的 `0x540` 是布尔开关 `_EffectWindUpdateGlobalOnlyCPUMode`。`v1.1.0` 未包含风场文件，本次仅核对了该文件的读取结果。
 
 另一份 `LowVortexelGeometryManagerSetting.user.3` 在 `_WindSimulationQuality` 为 `1` 或 `2` 时选用（`0xA3933FF`）。两包均为 `2`，无需重复调整。
 

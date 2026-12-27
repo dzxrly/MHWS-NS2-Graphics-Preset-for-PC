@@ -2,7 +2,9 @@
 
 本文件记录 MHWS NS2 Graphics Preset for PC 的构建、发布和资源修改说明。
 
-本地构建使用 Steam `1.43.0.0` 的 `rszMHWS.json` 和 `il2cpp_dump.json`。原五份 `user.3` 从 `1.42.0.3` 提取，与 `1.43.0.0` 解包原件一致。仅升级 PyREUser3 和元数据时，两包内的文件与 `v1.0.2` 发布包逐字节一致。`v1.1.0` 新增七份来自 `1.43.0.0` 的资源。
+本地构建使用 Steam `1.43.0.0` 的 `rszMHWS.json` 和 `il2cpp_dump.json`。原五份 `user.3` 从 `1.42.0.3` 提取，与 `1.43.0.0` 解包原件一致。在新增资源前，使用 PyREUser3 `0.10.2` 和该版游戏元数据复建的两包内容与 `v1.0.2` 发布包逐字节一致。`v1.1.0` 新增七份来自 `1.43.0.0` 的资源。
+
+`v1.1.1` 使用 PyREUser3 `0.10.3` 和 Steam `1.43.0.0` 新版 `rszMHWS.json` 重建，两包分别沿用 `v1.1.0` 的 12 份 `user.3`，仅安装包名和 `modinfo.ini` 版本更新。
 
 `v1.1.0` 通过 REFramework 的松散文件加载器读取十二个 `user.3` 资源。具体参数和运行路径见[画质预设分析](docs/nsw2-graphics.md)、[原始参数表](docs/settings-tables.md)和[平台资源对照](docs/platform-resources.md)。
 
@@ -10,14 +12,15 @@
 
 ## 本地构建
 
+先将 Steam `1.43.0.0` 的新版 `rszMHWS.json`（107,461,354 字节）和配套的 `il2cpp_dump.json` 放入 `data/`。
+
 ```powershell
 conda activate torch
 python -m pip install -r requirements.txt
-python tools/build_data.py download
 python main.py
 ```
 
-`data/` 中已有匹配版本的两个元数据文件时，可直接运行 `python main.py`。本项目要求 `PyREUser3>=0.10.2`，用 RSZ 模板读取和回封资源，用 IL2CPP 类型转储解析枚举和字段。
+本项目要求 `PyREUser3>=0.10.3`，用 RSZ 模板读取和回封资源，用 IL2CPP 类型转储解析枚举和字段。
 
 默认同时构建两包。用 `--variant dock` 或 `--variant handheld` 可单独构建，用 `--metadata-dir` 可指定其他匹配的元数据目录。
 
@@ -43,7 +46,9 @@ gh auth login
 python tools/build_data.py upload
 ```
 
-脚本会创建或更新 `build-data` Release，覆盖同名 assets。本地 clone 后如缺少元数据，运行以下命令下载、校验并解压回 `data/`。
+脚本会创建或更新 `build-data` Release，覆盖同名压缩包和校验文件，并刷新 Release 标题和正文。发布前，维护者应先同步变更的模板压缩包和校验文件（可配合 `--file` 仅上传变更项，例如 `--file data/rszMHWS.json`）。
+
+首次克隆后，可用下方命令从 `build-data` 下载已同步的构建数据。GitHub Actions 也会在构建前执行该命令。不加 `--file` 时，脚本会校验下载的压缩包并替换 `data/` 中的两份本地文件。若只缺类型转储，可运行 `python tools/build_data.py download --file data/il2cpp_dump.json`。
 
 ```powershell
 python tools/build_data.py download

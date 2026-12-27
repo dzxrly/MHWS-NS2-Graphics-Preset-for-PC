@@ -22,12 +22,12 @@
 
 ## Download
 
-Choose one package. Both use data from the Steam version of Monster Hunter Wilds. The five original files from `1.42.0.3` are unchanged in `1.43.0.0`, the version used for the seven files added in this mod update.
+Choose one package. Version `v1.1.0` added seven files from the Steam version of Monster Hunter Wilds `1.43.0.0`. The five original files from `1.42.0.3` are identical in `1.43.0.0`. Version `v1.1.1` uses updated build tools and template data. The graphics presets and game assets are unchanged from `v1.1.0`.
 
 | Preset | Download |
 | --- | --- |
-| Dock | [Dock v1.1.0](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.0/MHWS_NS2_Graphics_Preset_for_PC_Dock_v1.1.0.zip) |
-| Handheld | [Handheld v1.1.0](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.0/MHWS_NS2_Graphics_Preset_for_PC_Handheld_v1.1.0.zip) |
+| Dock | [Dock v1.1.1](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.1/MHWS_NS2_Graphics_Preset_for_PC_Dock_v1.1.1.zip) |
+| Handheld | [Handheld v1.1.1](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases/download/v1.1.1/MHWS_NS2_Graphics_Preset_for_PC_Handheld_v1.1.1.zip) |
 
 [Browse all releases](https://github.com/dzxrly/MHWS-NS2-Graphics-Preset-for-PC/releases)
 
@@ -50,7 +50,7 @@ To roll back, use the file list in the installed ZIP as a guide. Remove only thi
 | Dynamic shadow cascades | 2 | 1 |
 | Volumetric fog grid | `96 × 54 × 32` | `54 × 30 × 32` |
 
-Both modes share newly added adjustments for CPU presets, endemic life, monster and scene object processing ranges, depth of field during hunter actions, and thermal conduction. Each CPU preset still keeps its original monster quality and equipment sway settings. Foliage collision is off by default and can be turned back on manually in the graphics settings.
+Both modes share the adjustments added in `v1.1.0` for CPU presets, endemic life, monster and scene object processing ranges, depth of field during hunter actions, and thermal conduction. Each CPU preset still keeps its original monster quality and equipment sway settings. Foliage collision is off by default and can be turned back on manually in the graphics settings.
 
 All five PC graphics presets use the same mod settings for the selected mode. The game keeps its original menu labels and may display the first matching label when options share the same values. Handheld still uses the Switch 2 preset's `HIGH` shadow quality. Output resolution, frame rate and the available upscaling methods follow your PC settings.
 
